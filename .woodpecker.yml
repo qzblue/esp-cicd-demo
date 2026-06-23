@@ -1,0 +1,29 @@
+# Woodpecker CI 流水線 —— 樣板。
+# 觸發:push 或在 Woodpecker UI 手動點 Run(內網 webhook 打不進來,平時用手動)。
+#
+# 因為 Woodpecker 用 Kubernetes backend(構建步驟跑成一個 Pod、沒有 Docker socket),
+# 所以不能用傳統 `docker build`,改用 kaniko —— 在 Pod 內直接把 Dockerfile 構建成
+# 鏡像並推到 Harbor 的工具,不需要 Docker 守護進程。
+
+when:
+  - event: [push, manual]
+
+steps:
+  build-and-push:
+    image: woodpeckerci/plugin-kaniko:latest
+    settings:
+      # 最終鏡像 = registry/repo:tag = harbor.esp.edu.kg/cicd-demo/web:<tag>
+      registry: harbor.esp.edu.kg
+      repo: cicd-demo/web
+      tags:
+        - latest                 # 方便:永遠指向最新一次構建
+        - ${CI_COMMIT_SHA}       # 不可變:每次提交一個獨立標籤,GitOps 用這個
+      dockerfile: Dockerfile
+      # Harbor 是自簽憑證,跳過 TLS 校驗(內網 demo 可接受;對外環境應改信任 CA)。
+      skip_tls_verify: true
+      # 推送憑證:來自 Woodpecker Secret(在 repo/org 的 Settings → Secrets 建)。
+      # 對應 Harbor 的 robot 帳號(只給 cicd-demo 專案 push 權限)。
+      username:
+        from_secret: harbor_user
+      password:
+        from_secret: harbor_pass
